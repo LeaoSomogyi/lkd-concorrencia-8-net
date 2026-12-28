@@ -450,12 +450,38 @@ o resultado, e não um defeito do teste. Se a máquina reclamar de descritores c
 
 ### Resultados
 
-| Modo | `wait`: req/s | `wait`: p95 | `fanout`: req/s | `fanout`: p95 | Cotações incompletas |
+Medido em 28/12/2026 num Apple M5 (Docker 29.9.3 com 10 CPUs e 8 GB; 2 CPUs e 1 GB por app), Java 25 + Spring Boot 4.2.1, .NET 10 + ASP.NET Core 10, `mongo:8`, k6 2.4.0 em container, um app de cada vez. Um MongoDB alheio ao teste estava ligado e ocioso nas rodadas do Java e nas do .NET com a fila padrão, e parado nas do .NET com a fila de 10.000.
+
+Mediana das rodadas 2 a 5 (modos certos) e 2 a 3 (modos errados), com `down -v` entre rodadas; a rodada 1 é warmup. O req/s divide as requisições pela duração nominal do cenário (30 s e 20 s). Os percentis incluem as respostas com erro, que são rápidas.
+
+| Modo | Espera: req/s com sucesso (mín–máx) | Espera: p50 | Espera: p95 | Espera: p99 (mín–máx) | Fan-out: req/s | Fan-out: p50 / p95 / p99 | Cotações incompletas | Erros HTTP | Pico de memória |
+|---|---|---|---|---|---|---|---|---|---|
+| ASP.NET Core 10, async | 4.840 (4.236–4.874) | 204 ms | 219 ms | 234 (232–971) ms | 976 (970–980) | 205 / 214 / 236 ms | 0 | 0 | 154 MiB |
+| ASP.NET Core 10, bloqueante | 855 (830–880) | 1.006 ms | 2.322 ms | 4.563 (4.488–4.638) ms | 430 (430–430) | 463 / 493 / 780 ms | 22 | 0 | 258 MiB |
+| Spring Boot 4, virtual threads | 4.657 (4.560–4.725) | 205 ms | 236 ms | 321 (272–362) ms | 948 (941–957) | 210 / 227 / 250 ms | 0 | 0 | 817 MiB |
+| Spring Boot 4, 200 threads (o padrão) | 1.009 (1.008–1.010) | 1.021 ms | 1.169 ms | 1.190 (1.153–1.227) ms | 972 (970–973) | 203 / 211 / 396 ms | 0 | 0 | 501 MiB |
+
+**A fila do driver .NET:** por padrão, o driver aceita 5 vezes o pool (500) esperando uma conexão e recusa o excedente com `MongoWaitQueueFullException` (conferido no log do modo `async`). O driver Java não recusou. O repo .NET passou a usar fila de 10.000, com o mesmo pool de 100. Antes e depois, pela mesma regra de mediana:
+
+| Modo ASP.NET Core | Fila do driver | Espera: req/s com sucesso | Espera: p95 | Espera: p99 | Erros HTTP |
 |---|---|---|---|---|---|
-| `aspnetcore-10` (async) | _(preenchido após a validação local)_ | | | | |
-| `aspnetcore-10-blocking` | _(preenchido após a validação local)_ | | | | |
-| `spring-boot-4` (virtual) | _(preenchido após a validação local)_ | | | | |
-| `spring-boot-4-platform` | _(preenchido após a validação local)_ | | | | |
+| async | 500 (padrão) | 4.706 | 217 ms | 244 ms | 3.922 |
+| async | 10.000 | 4.840 | 219 ms | 234 ms | 0 |
+| bloqueante | 500 (padrão) | 576 | 1.603 ms | 3.257 ms | 36.973 |
+| bloqueante | 10.000 | 855 | 2.322 ms | 4.563 ms | 0 |
+
+Rodada fria (logo após `down -v`) e quente (a seguinte, no mesmo container):
+
+| Modo | Rodada | Espera: req/s com sucesso | Espera: p95 | Espera: p99 | Fan-out: req/s | Fan-out: p95 | Erros HTTP |
+|---|---|---|---|---|---|---|---|
+| ASP.NET Core 10, async | fria | 4.803 | 221 ms | 236 ms | 967 | 218 ms | 0 |
+| ASP.NET Core 10, async | quente | 4.872 | 216 ms | 228 ms | 983 | 213 ms | 0 |
+| ASP.NET Core 10, bloqueante | fria | 795 | 2.785 ms | 5.158 ms | 433 | 486 ms | 0 |
+| ASP.NET Core 10, bloqueante | quente | 1.140 | 1.138 ms | 1.154 ms | 440 | 474 ms | 0 |
+| Spring Boot 4, virtual threads | fria | 4.726 | 225 ms | 352 ms | 966 | 222 ms | 0 |
+| Spring Boot 4, virtual threads | quente | 4.872 | 217 ms | 234 ms | 970 | 215 ms | 0 |
+| Spring Boot 4, 200 threads (o padrão) | fria | 1.013 | 1.130 ms | 1.219 ms | 970 | 215 ms | 0 |
+| Spring Boot 4, 200 threads (o padrão) | quente | 1.013 | 1.199 ms | 1.214 ms | 980 | 214 ms | 0 |
 
 ## 16. Estrutura de pastas
 
