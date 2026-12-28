@@ -1,0 +1,48 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36000.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{EBEB052A-A3A8-409D-A18A-7ED0A7D59CA6}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{373CBE51-8162-4EBF-A1A6-94D1B2126B85}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{60810FBD-BE2B-4ED2-9916-FEE4F138EDBA}"
+	ProjectSection(SolutionItems) = preProject
+		.editorconfig = .editorconfig
+		Directory.Build.props = Directory.Build.props
+		Directory.Packages.props = Directory.Packages.props
+		docker-compose.yml = docker-compose.yml
+		Dockerfile = Dockerfile
+		README.md = README.md
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Lkd.Concorrencia.Api", "src\Lkd.Concorrencia.Api\Lkd.Concorrencia.Api.csproj", "{2048937A-5656-48D0-89F4-E748CC025A12}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Lkd.Concorrencia.Tests", "tests\Lkd.Concorrencia.Tests\Lkd.Concorrencia.Tests.csproj", "{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2048937A-5656-48D0-89F4-E748CC025A12}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2048937A-5656-48D0-89F4-E748CC025A12}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2048937A-5656-48D0-89F4-E748CC025A12}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2048937A-5656-48D0-89F4-E748CC025A12}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{2048937A-5656-48D0-89F4-E748CC025A12} = {EBEB052A-A3A8-409D-A18A-7ED0A7D59CA6}
+		{6F1EC7A3-FE2E-4FB1-825B-8367FB99986C} = {373CBE51-8162-4EBF-A1A6-94D1B2126B85}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {00316B16-570A-4787-A456-DCB8ADF6F4DB}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "ci/**", "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_CLI_UI_LANGUAGE: en
+
+jobs:
+  build-test:
+    name: Build + testes (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet restore Lkd.Concorrencia.sln
+      - run: dotnet build Lkd.Concorrencia.sln -c Release --no-restore
+      - run: dotnet test Lkd.Concorrencia.sln -c Release --no-build --logger "console;verbosity=normal"
+
+  docker-smoke:
+    name: Docker Compose + smoke test
+    runs-on: ubuntu-latest
+    needs: build-test
+    # Roda mesmo com o build-test vermelho, para revelar problemas da imagem no mesmo ciclo.
+    if: ${{ !cancelled() }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Subir mongo + app
+        run: docker compose up --build -d --wait mongo app
+      - name: Smoke test
+        run: BASE_URL=http://localhost:8082 ./scripts/smoke.sh
+      - name: Índices da coleção (sku_unique e price_asc)
+        run: |
+          docker compose exec -T mongo mongosh lkd --quiet --eval 'printjson(db.products.getIndexes())'
+          docker compose exec -T mongo mongosh lkd --quiet --eval '
+            const indexes = db.products.getIndexes();
+            const sku = indexes.find(i => i.name === "sku_unique");
+            const price = indexes.find(i => i.name === "price_asc");
+            if (!sku || sku.unique !== true || sku.key.sku !== 1) { print("sku_unique ausente ou diferente"); quit(1); }
+            if (!price || price.key.price !== 1) { print("price_asc ausente ou diferente"); quit(1); }'
+      - name: Documentos gravados no Mongo (updatedAt e version int64)
+        run: |
+          docker compose exec -T mongo mongosh lkd --quiet --eval 'printjson(db.products.find().limit(3).toArray())'
+          docker compose exec -T mongo mongosh lkd --quiet --eval '
+            const total = db.products.countDocuments({});
+            const ok = db.products.countDocuments({
+              price: { $type: "decimal" }, stock: { $type: "int" },
+              createdAt: { $type: "date" }, updatedAt: { $type: "date" }, version: { $type: "long" } });
+            print(`documentos: ${total}, com os tipos certos: ${ok}`);
+            if (total === 0 || ok !== total) { quit(1); }'
+      - name: Documento antigo, sem version nem updatedAt (posts 1 a 6)
+        if: ${{ !cancelled() }}
+        run: |
+          url=http://localhost:8082; key='X-Api-Key: lkd-demo-key'; ct='Content-Type: application/json'
+          insert() { docker compose exec -T mongo mongosh lkd --quiet --eval "print(db.products.insertOne({ name: \"Antigo\", sku: \"$1\", price: NumberDecimal(\"10.00\"), stock: NumberInt(3), createdAt: new Date() }).insertedId.toString())" | tail -1; }
+          a=$(insert ANTIGO-1)
+          put='{"name":"Atualizado","sku":"ANTIGO-1","price":11.00,"stock":4,"version":0}'
+          curl -s $url/api/products/$a | tee old.json; echo
+          jq -e '.version == 0 and .updatedAt == null' old.json
+          curl -s -X PUT -H "$ct" -H "$key" -d "$put" $url/api/products/$a | tee put.json; echo
+          jq -e '.version == 1 and .updatedAt != null and .stock == 4' put.json
+          curl -s -X PUT -H "$ct" -H "$key" -d "$put" $url/api/products/$a | jq -e '.status == 409 and .expectedVersion == 0'
+          docker compose exec -T mongo mongosh lkd --quiet --eval '
+            const n = db.products.countDocuments({ sku: "ANTIGO-1", version: { $type: "long" } });
+            print(`${n} de 1 com version int64`); if (n !== 1) quit(1);'
+      - name: "Modo de concorrência no log: async"
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose logs app --no-color | grep -F 'Modo de concorrência: async'
+      - name: "O cliente desistiu: o trabalho para no meio"
+        if: ${{ !cancelled() }}
+        run: |
+          url=http://localhost:8082
+          id=$(curl -s "$url/api/products?size=1" | jq -r '.content[0].id')
+          curl -s $url/api/concurrency/counters | tee before.json; echo
+          code=0
+          curl -s --max-time 1 "$url/api/products/$id/quote?mode=sequential&slow=true" || code=$?
+          echo "curl saiu com $code (28 = tempo esgotado)"
+          [ "$code" = 28 ]
+          sleep 4
+          curl -s $url/api/concurrency/counters | tee after.json; echo
+          # alfa terminou, beta foi cancelado e gama nem começou. No repo Java é +3, +3 e +0, de propósito.
+          jq -n -e --slurpfile b before.json --slurpfile a after.json '
+            {started: ($a[0].started - $b[0].started), completed: ($a[0].completed - $b[0].completed),
+             cancelled: ($a[0].cancelled - $b[0].cancelled)}
+            | ., (. == {started: 2, completed: 1, cancelled: 1})'
+      - name: Respostas reais (para o README e o artigo)
+        if: ${{ !cancelled() }}
+        run: |
+          url=http://localhost:8082; key='X-Api-Key: lkd-demo-key'
+          id=$(curl -s "$url/api/products?size=1" | jq -r '.content[0].id')
+          echo "--- threads"; for i in 1 2 3 4 5; do curl -s $url/api/concurrency/threads; echo; done
+          echo "--- quote"; curl -s "$url/api/products/$id/quote"; echo
+          echo "--- quote sequencial"; curl -s "$url/api/products/$id/quote?mode=sequential"; echo
+          echo "--- quote lento"; curl -s "$url/api/products/$id/quote?slow=true"; echo
+          echo "--- 6 labels ao mesmo tempo"
+          for i in 1 2 3 4 5 6; do curl -s -w '\n' -X POST -H "$key" "$url/api/products/$id/labels" & done; wait
+          echo "--- 6 exports ao mesmo tempo"
+          for i in 1 2 3 4 5 6; do curl -s -o "export-$i.txt" -i "$url/api/products/export" & done; wait
+          grep -h '^HTTP/' export-*.txt | sort | uniq -c
+          cat "$(grep -l '^HTTP/1.1 503' export-*.txt | head -1)"; echo
+      - name: Logs do app no modo async (o próximo passo recria o container)
+        if: always()
+        run: docker compose logs app --no-color | tail -200
+      - name: "Modo errado: BLOCKING_CALLS=true"
+        if: ${{ !cancelled() }}
+        run: |
+          url=http://localhost:8082
+          BLOCKING_CALLS=true docker compose up -d --force-recreate app
+          for i in $(seq 1 30); do curl -fsS $url/health 2>/dev/null && break; sleep 1; done; echo
+          docker compose logs app --no-color | grep -F 'Modo de concorrência: blocking'
+          curl -s $url/api/concurrency/threads | tee threads.json; echo
+          jq -e '.mode == "blocking" and .sameThread == true' threads.json
+          id=$(curl -s "$url/api/products?size=1" | jq -r '.content[0].id')
+          curl -s "$url/api/products/$id/quote" > /dev/null
+          curl -s "$url/api/products/$id/quote" | tee quote.json; echo
+          # Paralelo só no nome: cada chamada bloqueia antes de devolver a Task, e os tempos se somam.
+          jq -e '.mode == "parallel" and .elapsedMs >= 440' quote.json
+      - name: Logs do app no modo errado
+        if: always()
+        run: docker compose logs app --no-color | tail -200
+      - name: Derrubar
+        if: always()
+        run: docker compose down -v
