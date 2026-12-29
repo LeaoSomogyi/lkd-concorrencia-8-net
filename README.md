@@ -387,7 +387,7 @@ Hoje quem corta o método em cada `await` é o **compilador**: ele gera uma máq
 **runtime** pode assumir esse trabalho. O código não muda: os mesmos `async` e `await`. A promessa é menos alocação por `await` e um
 diagnóstico melhor, e bibliotecas do próprio ASP.NET Core 11
 [já são compiladas assim](https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-11?view=aspnetcore-11.0). No código do
-app, é uma opção do projeto.
+app, é um recurso em [preview](https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/runtime-async), que se liga por projeto.
 
 É a parte do trabalho que fica mais parecida com a das virtual threads, com o runtime cuidando da suspensão. A diferença que
 importa para quem escreve continua: no .NET a espera aparece no código. A série segue no .NET 10, que é a versão LTS.
